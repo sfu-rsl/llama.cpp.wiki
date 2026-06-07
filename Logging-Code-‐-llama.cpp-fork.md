@@ -89,6 +89,8 @@ void llama_model_free(llama_model * model) {
 }
 `
 
+
+
 `llama_free_model(model)
   → delete llama_model
     → ~impl() destructs
@@ -98,6 +100,6 @@ void llama_model_free(llama_model * model) {
             → cudaFree()     (GPU layers)
             → munmap()       (mmap CPU layers)
             → free()         (no-mmap CPU layers)`
------- 
+
 
 
