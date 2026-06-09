@@ -1,6 +1,7 @@
 <html><head></head><body><h1>llama.cpp Memory Management</h1>
 <hr>
 <h2>Weights</h2>
+`llama-model-loader.cpp`
 <pre><code class="language-c">buft = select_weight_buft(hparams, t_meta, op, buft_list);
 </code></pre>
 <p>The grouping key for weights is <code>buft_list</code> — each device (CPU, GPU0, GPU1…) has a <code>buft_list</code> entry. All weight tensors routed to the same device share one buffer. The routing logic is in <code>select_weight_buft()</code> at <code>llama-model-loader.cpp:1033</code>.</p>
@@ -14,6 +15,7 @@
 </blockquote>
 <hr>
 <h2>Weights: mmap path</h2>
+`llama-model.cpp`
 <pre><code class="language-c">// Instead of copying, register the mmap pages with the GPU driver
 // registering essentially tells it to not move or swap the pages.
 LLAMA_LOG_INFO("%s: Weights: Following the mmap path, where the mmap pages are regostered with the GPU driver. \n", __func__);
@@ -22,6 +24,7 @@ ggml_backend_buffer_t buf = ggml_backend_dev_buffer_from_host_ptr(dev, (char *) 
 </code></pre>
 <p><code>mmap</code> + <code>buffer_from_host_ptr</code> means bytes live in CPU RAM; the GPU gets a pointer to them and accesses them slowly.</p>
 <p>After loading, llama.cpp releases mmap pages it no longer needs — the file header, metadata, and pages for layers that went to GPU. Only pages for CPU layers are kept, freeing virtual address space.</p>
+`llama-model-loader.cpp`
 <pre><code class="language-c">LLAMA_LOG_DEBUG("%s: offloading header + metadata + GPU tensor pages\n", func)
 mapping-&gt;unmap_fragment(0, mmap_used.first);
 if (mmap_used.second != 0) {
@@ -31,8 +34,11 @@ if (mmap_used.second != 0) {
 </code></pre>
 <hr>
 <h2>Weights: no-mmap path</h2>
+`llama-model.cpp`
 <pre><code class="language-c">// Allocate one big buffer for all tensors going to this backend
-buf = ggml_backend_alloc_ctx_tensors_from_buft(ctx, buft);
+LLAMA_LOG_INFO("%s: Weights: Following the no-mmap path, where the one big buffer is allocated for all tensors going to this backend. \n", __func__);
+buf = ggml_backend_alloc_ctx_tensors_from_buft(ctx, buft); // real buffer
+
 // then load_all_data() reads from disk and memcpy's into buf
 </code></pre>
 <p><code>malloc</code> + <code>cudaMalloc</code> + <code>cudaMemcpy</code> means bytes live in VRAM; the GPU accesses them at full speed. You can only <code>cudaMalloc</code> as much as VRAM allows.</p>
@@ -53,6 +59,7 @@ Startup time | Faster | Slower
 <blockquote>
 <p>After <code>sched_reserve()</code> runs at context creation, scratch size is fixed for normal inference.</p>
 </blockquote>
+`llama-context.cpp`
 <pre><code class="language-c">LLAMA_LOG_INFO("%s: Scratch Buffers: Creates scheduler with no memory yet", __func__);
 sched.reset(ggml_backend_sched_new(
     backend_ptrs.data(), backend_buft.data(),
@@ -64,6 +71,7 @@ sched.reset(ggml_backend_sched_new(
 <li><strong>Calls 4–6</strong> — actual scratch sizing: PP → TG → PP again to stabilize</li>
 </ul>
 <p><strong>Call 4</strong> — worst-case prompt-preserving graph:</p>
+`llama-context.cpp`
 <pre><code class="language-c">LLAMA_LOG_INFO("%s: Scratch Buffers: Building the worst case prompt-preserving graph", __func__);
 auto * gf = graph_reserve(n_tokens, n_seqs, n_tokens, mctx.get(),
     model.hparams.no_alloc,
@@ -74,11 +82,13 @@ auto * gf = graph_reserve(n_tokens, n_seqs, n_tokens, mctx.get(),
 auto * gf = graph_reserve(n_seqs, n_seqs, n_seqs, mctx.get(), model.hparams.no_alloc);
 </code></pre>
 <p><strong>Bump pointer reset:</strong></p>
+`llama-context.cpp`
 <pre><code class="language-c">LLAMA_LOG_INFO("%s: Scratch Buffers: Rewinding pointers to start", __func__);
 ggml_backend_sched_reset(sched.get());
 </code></pre>
 <hr>
 <h2>Freeing Weights</h2>
+`llama-model.cpp`
 <pre><code class="language-c">void llama_model_free(llama_model * model) {
     LLAMA_LOG_INFO("%s: Weights: Destructor chain activated", __func__);
     delete model;
