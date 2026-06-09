@@ -1,97 +1,89 @@
-**Weights**
-
-`buft = select_weight_buft(hparams, t_meta, op, buft_list);`
-
-For weights, the grouping key is buft_list — each device (CPU, GPU0, GPU1…) has a buft_list entry. All weight tensors routed to the same device share one buffer. The routing logic is in select_weight_buft() at llama-model-loader.cpp:1033.
-
-`--n-gpu-layers 0     → everything on CPU
---n-gpu-layers 20    → layers 0-19 on GPU, rest on CPU
+<html><head></head><body><h1>llama.cpp Memory Management</h1>
+<hr>
+<h2>Weights</h2>
+<pre><code class="language-c">buft = select_weight_buft(hparams, t_meta, op, buft_list);
+</code></pre>
+<p>The grouping key for weights is <code>buft_list</code> — each device (CPU, GPU0, GPU1…) has a <code>buft_list</code> entry. All weight tensors routed to the same device share one buffer. The routing logic is in <code>select_weight_buft()</code> at <code>llama-model-loader.cpp:1033</code>.</p>
+<pre><code>--n-gpu-layers 0     → everything on CPU
+--n-gpu-layers 20    → layers 0–19 on GPU, rest on CPU
 --n-gpu-layers 9999  → all layers on GPU (9999 just means "more than exist")
-`
-The only limitation is the capacity of VRAM
-
-_The moment llama_load_model_from_file returns, the weight memory is fixed. It never changes. Same size from load to free._
-
-**Weights, mmap path**
-
-`// Instead of copying, register the mmap pages with the GPU driver
+</code></pre>
+<p>The only limitation is VRAM capacity.</p>
+<blockquote>
+<p>Once <code>llama_load_model_from_file</code> returns, weight memory is fixed. It never changes — same size from load to free.</p>
+</blockquote>
+<hr>
+<h2>Weights: mmap path</h2>
+<pre><code class="language-c">// Instead of copying, register the mmap pages with the GPU driver
 ggml_backend_buffer_t buf = ggml_backend_dev_buffer_from_host_ptr(
-    dev, (char*)addr + first, last - first, max_size);`
-
-mmap + buffer_from_host_ptr  implies bytes in CPU RAM, GPU can access but slowly because the GPU only gets a pointer to them
-
-After loading is done, llama.cpp gives back to the OS any mmap pages it no longer needs — the file header, the metadata, and the pages for layers that went to GPU. It keeps only the pages for layers that stayed on CPU. This frees up virtual address space.
-
-`                LLAMA_LOG_DEBUG("%s: offloading header + metadata + GPU tensor pages\n", func)
-                mapping->unmap_fragment(0, mmap_used.first);
-                if (mmap_used.second != 0) {
-                    
-                    LLAMA_LOG_DEBUG("%s: offloading tail after last CPU tensor\n", func)
-                    mapping->unmap_fragment(mmap_used.second, mapping->size());
-                }
-`
-
-**Weights, no mmap path**
-
-`// Allocate one big buffer for all tensors going to this backend
+    dev, (char*)addr + first, last - first, max_size);
+</code></pre>
+<p><code>mmap</code> + <code>buffer_from_host_ptr</code> means bytes live in CPU RAM; the GPU gets a pointer to them and accesses them slowly.</p>
+<p>After loading, llama.cpp releases mmap pages it no longer needs — the file header, metadata, and pages for layers that went to GPU. Only pages for CPU layers are kept, freeing virtual address space.</p>
+<pre><code class="language-c">LLAMA_LOG_DEBUG("%s: offloading header + metadata + GPU tensor pages\n", func)
+mapping-&gt;unmap_fragment(0, mmap_used.first);
+if (mmap_used.second != 0) {
+    LLAMA_LOG_DEBUG("%s: offloading tail after last CPU tensor\n", func)
+    mapping-&gt;unmap_fragment(mmap_used.second, mapping-&gt;size());
+}
+</code></pre>
+<hr>
+<h2>Weights: no-mmap path</h2>
+<pre><code class="language-c">// Allocate one big buffer for all tensors going to this backend
 buf = ggml_backend_alloc_ctx_tensors_from_buft(ctx, buft);
-// then load_all_data() reads from disk and memcpy's into buf`
+// then load_all_data() reads from disk and memcpy's into buf
+</code></pre>
+<p><code>malloc</code> + <code>cudaMalloc</code> + <code>cudaMemcpy</code> means bytes live in VRAM; the GPU accesses them at full speed. You can only <code>cudaMalloc</code> as much as VRAM allows.</p>
+<p>The CPU copy can be freed after load if nothing needs CPU access to those layers, but the code doesn't explicitly do this.</p>
+<hr>
+<h2>mmap vs no-mmap</h2>
 
-Malloc + cudaMalloc + cudaMemcpy implies bytes in VRAM, GPU accesses at full speed
-_you can only cudaMalloc as much as VRAM allows_
-
-The CPU copy can be freed after load if nothing needs CPU access to those layers, but the code doesn't explicitly do this.
--------------
-- mmap trades speed for lower memory overhead and faster startup. 
-- No-mmap trades memory and startup time for full GPU speed.
-no-mmap:  disk → CPU RAM buffer (explicit malloc) → VRAM (explicit cudaMemcpy)
-mmap:     disk → CPU RAM pages (OS managed, lazy) → GPU just gets a pointer to them
--------------
-
-
-**Scratch Buffers**
-
-_After sched_reserve() runs at context creation, the scratch size is fixed for normal inference_
-
-`    LLAMA_LOG_INFO("%s: Scratch Buffers: Creates scheduler with no memory yet", __func__);
-    sched.reset(ggml_backend_sched_new(backend_ptrs.data(), backend_buft.data(), backend_ptrs.size(), max_nodes, cparams.pipeline_parallel, cparams.op_offload));
-`
-
-calls 1-3  → feature detection only, scratch sizing is a side effect
-calls 4-6  → the actual scratch sizing: PP → TG → PP again to stabilize
-
-Call 4:
-`        LLAMA_LOG_INFO("%s: Scratch Buffers: Building the worst case prompt-preserving graph", __func__);
-        auto * gf = graph_reserve(n_tokens, n_seqs, n_tokens, mctx.get(),
-                model.hparams.no_alloc, model.hparams.no_alloc ? backend_buf_exp_size.data() : nullptr);
-`
-
-Call 5:
-
-`        LLAMA_LOG_INFO("%s: Scratch Buffers: Building worst case token generation graph", __func__);
-        _reserve(n_seqs, n_seqs, n_se
-        auto * gf = graph_reserve(n_seqs, n_seqs, n_seqs, mctx.get(), model.hparams.no_alloc);
-`
-
-Bump ptr reset
-
-`        LLAMA_LOG_INFO("%s: Scratch Buffers: Rewinding pointers to start", __func__);
-        ggml_backend_sched_reset(sched.get());
-`
+  | mmap | no-mmap
+-- | -- | --
+Data path | disk → CPU RAM pages (OS managed, lazy) → GPU pointer | disk → CPU RAM buffer (explicit malloc) → VRAM (explicit cudaMemcpy)
+GPU speed | Slow (pointer to CPU RAM) | Full speed
+Memory overhead | Lower | Higher
+Startup time | Faster | Slower
 
 
-Free:
-
-`
-void llama_model_free(llama_model * model) {
+<hr>
+<h2>Scratch Buffers</h2>
+<blockquote>
+<p>After <code>sched_reserve()</code> runs at context creation, scratch size is fixed for normal inference.</p>
+</blockquote>
+<pre><code class="language-c">LLAMA_LOG_INFO("%s: Scratch Buffers: Creates scheduler with no memory yet", __func__);
+sched.reset(ggml_backend_sched_new(
+    backend_ptrs.data(), backend_buft.data(),
+    backend_ptrs.size(), max_nodes,
+    cparams.pipeline_parallel, cparams.op_offload));
+</code></pre>
+<ul>
+<li><strong>Calls 1–3</strong> — feature detection only; scratch sizing is a side effect</li>
+<li><strong>Calls 4–6</strong> — actual scratch sizing: PP → TG → PP again to stabilize</li>
+</ul>
+<p><strong>Call 4</strong> — worst-case prompt-preserving graph:</p>
+<pre><code class="language-c">LLAMA_LOG_INFO("%s: Scratch Buffers: Building the worst case prompt-preserving graph", __func__);
+auto * gf = graph_reserve(n_tokens, n_seqs, n_tokens, mctx.get(),
+    model.hparams.no_alloc,
+    model.hparams.no_alloc ? backend_buf_exp_size.data() : nullptr);
+</code></pre>
+<p><strong>Call 5</strong> — worst-case token generation graph:</p>
+<pre><code class="language-c">LLAMA_LOG_INFO("%s: Scratch Buffers: Building worst case token generation graph", __func__);
+auto * gf = graph_reserve(n_seqs, n_seqs, n_seqs, mctx.get(), model.hparams.no_alloc);
+</code></pre>
+<p><strong>Bump pointer reset:</strong></p>
+<pre><code class="language-c">LLAMA_LOG_INFO("%s: Scratch Buffers: Rewinding pointers to start", __func__);
+ggml_backend_sched_reset(sched.get());
+</code></pre>
+<hr>
+<h2>Freeing Weights</h2>
+<pre><code class="language-c">void llama_model_free(llama_model * model) {
     LLAMA_LOG_INFO("%s: Weights: Destructor chain activated", __func__);
     delete model;
 }
-`
-
-
-
-`llama_free_model(model)
+</code></pre>
+<p><strong>Destructor chain:</strong></p>
+<pre><code>llama_free_model(model)
   → delete llama_model
     → ~impl() destructs
       → ctxs_bufs vector destructs
@@ -99,7 +91,5 @@ void llama_model_free(llama_model * model) {
           → ggml_backend_buffer_free()
             → cudaFree()     (GPU layers)
             → munmap()       (mmap CPU layers)
-            → free()         (no-mmap CPU layers)`
-
-
-
+            → free()         (no-mmap CPU layers)
+</code></pre></body></html>
