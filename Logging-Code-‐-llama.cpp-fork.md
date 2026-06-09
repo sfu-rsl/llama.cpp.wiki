@@ -109,6 +109,6 @@ ggml_backend_sched_reset(sched.get());
 
 Next Steps:
 - run on docker with 12gb ram, disable gpu
-- Terminal output with medium-sized (long session) and bigger-model (anything that breaks) and get the log
+- Terminal output with medium-sized (long session) and bigger-model (anything that breaks - priority) and get the log
 - Maybe edit logs to be more information comprehensive
 - When does it initialize or free?
