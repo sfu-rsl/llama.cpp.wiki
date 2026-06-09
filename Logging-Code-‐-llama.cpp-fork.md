@@ -15,6 +15,7 @@
 <hr>
 <h2>Weights: mmap path</h2>
 <pre><code class="language-c">// Instead of copying, register the mmap pages with the GPU driver
+// registering essentially tells it to not move or swap the pages.
 LLAMA_LOG_INFO("%s: Weights: Following the mmap path, where the mmap pages are regostered with the GPU driver. \n", __func__);
 LLAMA_LOG_INFO("%s: Weights: addr+first is skip header and CPU tensors, last - first is the GPU slice. \n", __func__);
 ggml_backend_buffer_t buf = ggml_backend_dev_buffer_from_host_ptr(dev, (char *) addr + first, last - first, max_size);
