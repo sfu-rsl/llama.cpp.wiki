@@ -1,11 +1,11 @@
 <h2>Inference Setup</h2>
-<img width="1440" height="1120" alt="Inference Setup" src="https://github.com/user-attachments/assets/a279923b-9e0c-4722-bc56-1db78991840e" />
+<img alt="Inference Setup" src="https://github.com/user-attachments/assets/a279923b-9e0c-4722-bc56-1db78991840e" style="max-width:100%;height:auto;" />
 
 <h2>Overview of Memory Load</h2>
-<img width="1440" height="1070" alt="Overview of Memory Load" src="https://github.com/user-attachments/assets/e5e8ffa2-de8d-4228-99eb-5948538edc41" />
+<img alt="Overview of Memory Load" src="https://github.com/user-attachments/assets/e5e8ffa2-de8d-4228-99eb-5948538edc41" style="max-width:100%;height:auto;" />
 
 <h2>Weights</h2>
-<img width="1440" height="1234" alt="Weights" src="https://github.com/user-attachments/assets/ac19d945-5f98-4359-8d2e-0a0a101459e6" />
+<img alt="Weights" src="https://github.com/user-attachments/assets/ac19d945-5f98-4359-8d2e-0a0a101459e6" style="max-width:100%;height:auto;" />
 
 <table>
   <thead>
@@ -32,7 +32,7 @@
 </table>
 
 <h2>Temporary Scratch Buffers</h2>
-<img width="1440" height="760" alt="Temporary Scratch Buffers" src="https://github.com/user-attachments/assets/58d58f3a-7fad-4e29-af9d-5c415c7eee24" />
+<img alt="Temporary Scratch Buffers" src="https://github.com/user-attachments/assets/58d58f3a-7fad-4e29-af9d-5c415c7eee24" style="max-width:100%;height:auto;" />
 
 <table>
   <thead>
