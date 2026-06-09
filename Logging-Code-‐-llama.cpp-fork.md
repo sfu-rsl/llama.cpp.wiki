@@ -105,3 +105,7 @@ ggml_backend_sched_reset(sched.get());
             → munmap()       (mmap CPU layers)
             → free()         (no-mmap CPU layers)
 </code></pre></body></html>
+
+
+Next Steps:
+- Terminal output with medium-sized and bigger-model (anything that breaks) and get the log
