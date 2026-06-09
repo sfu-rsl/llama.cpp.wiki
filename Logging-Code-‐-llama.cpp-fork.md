@@ -109,3 +109,4 @@ ggml_backend_sched_reset(sched.get());
 
 Next Steps:
 - Terminal output with medium-sized and bigger-model (anything that breaks) and get the log
+- Maybe edit logs to be more information comprehensive
