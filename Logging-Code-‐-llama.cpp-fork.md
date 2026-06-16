@@ -25,12 +25,12 @@ ggml_backend_buffer_t buf = ggml_backend_dev_buffer_from_host_ptr(dev, (char *) 
 <p><code>mmap</code> + <code>buffer_from_host_ptr</code> means bytes live in CPU RAM; the GPU gets a pointer to them and accesses them slowly.</p>
 <p>After loading, llama.cpp releases mmap pages it no longer needs — the file header, metadata, and pages for layers that went to GPU. Only pages for CPU layers are kept, freeing virtual address space.</p>
 <p><code>llama-model-loader.cpp</code></p>
-<pre><code class="language-c">LLAMA_LOG_DEBUG("%s: offloading header + metadata + GPU tensor pages\n", func)
-mapping-&gt;unmap_fragment(0, mmap_used.first);
+<pre><code class="language-c">
+LLAMA_LOG_DEBUG("%s: offloading header + metadata + GPU tensor pages\n", __func__);
+mapping-&gtunmap_fragment(0, mmap_used.first);
 if (mmap_used.second != 0) {
-    LLAMA_LOG_DEBUG("%s: offloading tail after last CPU tensor\n", func)
-    mapping-&gt;unmap_fragment(mmap_used.second, mapping-&gt;size());
-}
+   LLAMA_LOG_DEBUG("%s: offloading tail after last CPU tensor\n", __func__);
+   mapping-&gtunmap_fragment(mmap_used.second, mapping->size());}
 </code></pre>
 <hr>
 <h2>Weights: no-mmap path</h2>
@@ -60,11 +60,9 @@ Startup time | Faster | Slower
 <p>After <code>sched_reserve()</code> runs at context creation, scratch size is fixed for normal inference.</p>
 </blockquote>
 <p><code>llama-context.cpp</code></p>
-<pre><code class="language-c">LLAMA_LOG_INFO("%s: Scratch Buffers: Creates scheduler with no memory yet", __func__);
-sched.reset(ggml_backend_sched_new(
-    backend_ptrs.data(), backend_buft.data(),
-    backend_ptrs.size(), max_nodes,
-    cparams.pipeline_parallel, cparams.op_offload));
+<pre><code class="language-c">
+LLAMA_LOG_INFO("%s: Scratch Buffers: Creates scheduler with no memory yet\n", __func__);
+sched.reset(ggml_backend_sched_new(backend_ptrs.data(), backend_buft.data(), backend_ptrs.size(), max_nodes, cparams.pipeline_parallel, cparams.op_offload));
 </code></pre>
 <ul>
 <li><strong>Calls 1–3</strong> — feature detection only; scratch sizing is a side effect</li>
@@ -72,27 +70,33 @@ sched.reset(ggml_backend_sched_new(
 </ul>
 <p><strong>Call 4</strong> — worst-case prompt-preserving graph:</p>
 <p><code>llama-context.cpp</code></p>
-<pre><code class="language-c">LLAMA_LOG_INFO("%s: Scratch Buffers: Building the worst case prompt-preserving graph", __func__);
+<pre><code class="language-c">
+LLAMA_LOG_INFO("%s: Scratch Buffers: Building the worst case prompt-preserving graph\n", __func__);
 auto * gf = graph_reserve(n_tokens, n_seqs, n_tokens, mctx.get(),
-    model.hparams.no_alloc,
-    model.hparams.no_alloc ? backend_buf_exp_size.data() : nullptr);
+    model.hparams.no_alloc, model.hparams.no_alloc ? backend_buf_exp_size.data() : nullptr);
 </code></pre>
 <p><strong>Call 5</strong> — worst-case token generation graph:</p>
-<pre><code class="language-c">LLAMA_LOG_INFO("%s: Scratch Buffers: Building worst case token generation graph", __func__);
+<pre><code class="language-c">
+LLAMA_LOG_INFO("%s: Scratch Buffers: Building worst case token generation graph\n", __func__);
 auto * gf = graph_reserve(n_seqs, n_seqs, n_seqs, mctx.get(), model.hparams.no_alloc);
 </code></pre>
 <p><strong>Bump pointer reset:</strong></p>
 <p><code>llama-context.cpp</code></p>
-<pre><code class="language-c">LLAMA_LOG_INFO("%s: Scratch Buffers: Rewinding pointers to start", __func__);
+<pre><code class="language-c">
+LLAMA_LOG_INFO("%s: Scratch Buffers: Rewinding pointers to start\n", __func__);
 ggml_backend_sched_reset(sched.get());
 </code></pre>
 <hr>
 <h2>Freeing Weights</h2>
 <p><code>llama-model.cpp</code></p>
-<pre><code class="language-c">void llama_model_free(llama_model * model) {
-    LLAMA_LOG_INFO("%s: Weights: Destructor chain activated", __func__);
+<pre><code class="language-c">
+
+void llama_model_free(llama_model * model) {
+    LLAMA_LOG_INFO("%s: Weights: Destructor chain activated\n", __func__);
     delete model;
 }
+
+
 </code></pre>
 <p><strong>Destructor chain:</strong></p>
 <pre><code>llama_free_model(model)
