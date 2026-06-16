@@ -7,7 +7,6 @@ RUN apt-get update && apt-get install -y \
     build-essential cmake git \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /experiment
-COPY llama.cpp /experiment/llama.cpp
 CMD ["/bin/bash"]
 ```
 
@@ -24,11 +23,15 @@ services:
     cpus: 6
     stdin_open: true
     tty: true
+    volumes:
+      - ../llama.cpp:/experiment/llama.cpp
 ```
 
 ## Build & Run
 
 ```bash
+
+cd pixel-pro-sim
 docker compose build
 docker compose run pixel-pro-sim bash
 cd /experiment/llama.cpp
@@ -37,3 +40,4 @@ cmake -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DGGML_CUDA=OFF
 # skip CUDA backend — no GPU in this container
 cmake --build build -j6
 ```
+
