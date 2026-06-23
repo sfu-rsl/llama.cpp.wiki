@@ -4,11 +4,11 @@
 
 # metadata dump
 
-`- kv   0: general.architecture = llama
-- kv   1: general.type = model
-...
-- kv  35: quantize.imatrix.chunks_count = 689
-- type iq1_s: 238 tensors`
+``- kv   0: general.architecture = llama`
+`- kv   1: general.type = model`
+`...`
+`- kv  35: quantize.imatrix.chunks_count = 689`
+`- type iq1_s: 238 tensors``
 
 # tokenizer load
 
