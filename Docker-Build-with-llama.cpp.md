@@ -19,8 +19,8 @@ CMD ["/bin/bash"]
     build: .
     image: pixel-pro-sim
     container_name: pixel-pro-sim
-    mem_limit: 16g
-    memswap_limit: 16g
+    mem_limit: 16g # change this
+    memswap_limit: 16g # change this
     cpus: 6
     stdin_open: true
     tty: true
