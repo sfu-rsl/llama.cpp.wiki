@@ -69,7 +69,9 @@ One giant malloc for all the weights, OS says yes immediately, hands out virtual
 
 7937 MiB available, 55409 MiB needed — 48496 MiB short. So it tries shrinking the context to reduce that 40960 MiB KV cache number, which is the only thing it can control. It can't shrink the weights (13983) or the compute buffers (466). That's why reducing context to 4096 helps — KV cache drops from 40960 to 1280 — but the weights stay at 13983 and the total is still 15545 MiB, which still exceeds 7937 MiB available. So the fit check fails entirely.
 
-# Second probe: GGUF header read -> Metadata dump -> Tokenizer load -> Model hparams printed -> Layer device assignment -> Tensor metadata registration -> done_getting_tensors -> Buffer sizes reported as zero 0 (no_alloc=1) -> llama_context constructed -> KV cache created -> Backend enumeration
+# Second probe: 
+
+GGUF header read -> Metadata dump -> Tokenizer load -> Model hparams printed -> Layer device assignment -> Tensor metadata registration -> done_getting_tensors -> Buffer sizes reported as zero 0 (no_alloc=1) -> llama_context constructed -> KV cache created -> Backend enumeration
 
 `llama_kv_cache: size = 1280.00 MiB (4096 cells, 80 layers)
 CPU compute buffer size = 282.50 MiB
