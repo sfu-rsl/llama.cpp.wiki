@@ -29,43 +29,20 @@ Available: 7937 MiB → both fail
 The fit-check gives up and proceeds to load anyway. Same result as no-mmap up to this point.
 
 ---
-
 ## Pass 3 — Actual load (`no_alloc=0`, `mmap=true`)
 
-This is where the two paths diverge completely.
+This is where the two paths diverge completely. Three things happen in this order:
 
-### Step 1 — mmap: virtual addresses, zero physical RAM
+---
 
-```
-load_tensors: loading model tensors (mmap = true, direct_io = false)
+### Step 1 — CPU_REPACK: the one exception to lazy loading
 
-[MEMCHECK @ pre-buffer-alloc]  RSS=76.8 MB   Virt=15283.0 MB
-[MEMCHECK @ post-buffer-alloc] RSS=7513.2 MB  Virt=16411.8 MB
-```
-
-**What happened:**
+Not all tensors can go through mmap. The 81 `attn_v` weights and `output.weight` need to be
+repacked into a SIMD-friendly `q5_K_8x8` layout for faster CPU matmul. Because repacking
+modifies the bytes, read-only mmap pages won't work — so these tensors use the no-mmap path
+**first**, before the mmap call even happens:
 
 ```
-Virtual memory delta:  +1128 MB   ← mmap() assigns addresses for all 14423 MiB of weights
-                                     (the OS maps the file into address space, no pages read)
-RSS delta:             +~2 MB     ← only ggml_backend_buffer control structs malloc'd
-                                     NOT the weight bytes themselves
-```
-
-Compare to no-mmap where the same step caused:
-```
-no-mmap post-buffer-alloc RSS: ~80 MB → climbed to 7741 MB before OOM
-mmap    post-buffer-alloc RSS: 7511 MB → only +2 MB more
-```
-
-The 7511 MB RSS before the mmap step came from the CPU_REPACK tensors (attn_v weights) which are loaded explicitly — explained below.
-
-### Step 2 — CPU_REPACK: the one exception to lazy loading
-
-Not all tensors go through mmap. The 81 `attn_v` weights and `output.weight` are repacked into a SIMD-friendly `q5_K_8x8` layout for faster CPU matmul. Because repacking modifies the bytes, read-only mmap pages won't work — so these tensors use the no-mmap path:
-
-```
-load_tensors: Following the mmap path       → 14423.20 MiB (virtual only)
 load_tensors: Following the no-mmap path    → 1128.88 MiB  (physical RAM, explicitly read)
 
 repack: blk.0.attn_v.weight  with q5_K_8x8
@@ -74,40 +51,80 @@ repack: blk.1.attn_v.weight  with q5_K_8x8
 repack: blk.79.attn_v.weight with q5_K_8x8
 ```
 
-The 1128 MB CPU_REPACK allocation is the reason RSS was already at 7511 MB before the mmap buffer-alloc step — it had already been read from disk.
+After this step:
+```
+RSS: ~80 MB → ~7511 MB    ← +1128 MB weights read from disk
+                             + ~6300 MB OS/process/probe run baseline
+```
 
-### Step 3 — Partial unmap: release what's no longer needed
+---
 
-After all tensors are registered, llama.cpp releases the virtual address ranges it no longer needs:
+### Step 2 — mmap: virtual addresses assigned, zero additional physical RAM
+
+Now the remaining 14423 MiB of weights are mmap'd:
+
+```
+load_tensors: Following the mmap path       → 14423.20 MiB (virtual only)
+
+[MEMCHECK @ pre-buffer-alloc]  RSS=7511 MB   Virt=15283 MB
+[MEMCHECK @ post-buffer-alloc] RSS=7513 MB   Virt=16411 MB
+```
+
+```
+RSS delta:   7511 → 7513 MB  =  +2 MB    ← only ggml_backend_buffer control structs
+Virt delta: 15283 → 16411 MB = +1128 MB  ← 14423 MiB of weight addresses assigned
+                                             (no pages read, no physical RAM committed)
+```
+
+The mmap call itself only costs 2 MB of physical RAM. The 7511 MB was already there from
+Step 1 — not caused by mmap.
+
+Compare to no-mmap, where the equivalent step malloc'd all 14 GB upfront and then read the
+entire file from disk, climbing to 7741 MB RSS before the OOM kill at layer 42.
+
+---
+
+### Step 3 — Partial unmap: release unneeded regions
+
+After all tensors are registered, llama.cpp releases virtual address ranges it no longer needs:
 
 ```
 load_all_data: offloading header + metadata + GPU tensor pages
 load_all_data: offloading tail after last CPU tensor
 ```
 
-These are calls to `mapping->unmap_fragment()` — two `munmap()` calls that release:
+Two `munmap()` calls release:
 - The GGUF file header and metadata region at the start of the file
 - Any bytes beyond the last tensor at the end of the file
 
-Virtual address space is reclaimed. The weight pages in between remain mapped — still virtual-only, OS will fault them in during inference.
+The weight pages in between remain mapped — still virtual-only. The OS will fault them into
+physical RAM during inference as each layer is computed.
+
+---
 
 ### Memory state after load completes
 
 ```
-Weights (mmap):     14423 MiB   virtual addresses only — 0 physical RAM
-Weights (REPACK):    1128 MiB   physical RAM (already read)
-KV cache:            1280 MiB   physical RAM (malloc'd, zeroed)
-Output buffer:          0.49 MiB   physical RAM
-Scratch buffers:      282 MiB   physical RAM
-Process baseline:     ~200 MiB
-─────────────────────────────────
-Physical RSS:        ~2891 MiB  (~2.8 GB)  ← well under 16 GB
-Virtual:            ~17389 MiB (~17 GB)   ← large but doesn't consume RAM
+Component                   Physical RAM    Virtual
+─────────────────────────────────────────────────────
+Weights (CPU_REPACK)         1128 MiB       1128 MiB   read from disk in Step 1
+Weights (mmap)                  0 MiB      14423 MiB   addresses only, no pages yet
+Process/OS baseline           ~200 MiB       ~200 MiB
+─────────────────────────────────────────────────────
+After load only              ~1328 MiB     ~15751 MiB
+
+Then context is created:
+  KV cache                    1280 MiB       1280 MiB   malloc'd, zeroed
+  Output buffer               0.49 MiB       0.49 MiB   malloc'd
+  Scratch buffers              282 MiB        282 MiB   malloc'd
+─────────────────────────────────────────────────────
+Final physical RSS           ~2891 MiB     ~17389 MiB
 ```
 
-The no-mmap run was already at 7741 MB RSS (and climbing) when it OOM'd at layer 42. The mmap run has only committed 2.8 GB physical RAM after loading the entire model.
+The no-mmap run hit 7741 MB RSS and was still climbing when the OOM killer fired.
+The mmap run commits only ~2.9 GB physical RAM for the same model and context — well under 16 GB.
 
----
+
 
 ## Context creation — what gets allocated and where
 
