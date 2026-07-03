@@ -94,8 +94,8 @@ For `non-repacked tensors:` It allocates heap space once (CPU model buffer = 158
      - **Possible explaination for memoery size difference**
      For `repack-eligible tensors:` It reads the original raw bytes from the file into a small temporary buffer, shuffles/repacks them, writes the optimized result directly into the CPU_REPACK buffer (3199.50 MiB), **and immediately discards** the temporary raw bytes.
 
-     Because it discards the original raw bytes sequentially as it goes, the original and the copy never truly coexist at the same time. The total memory footprint remains tightly contained around the actual weight size.
--
+Because it discards the original raw bytes sequentially as it goes, the original and the copy never truly coexist at the same time. The total memory footprint remains tightly contained around the actual weight size.
+
 **mmap**, maps the entire 4.68 GiB file into the virtual address space all at once (CPU_Mapped = 4762.19 MiB).
 
 The engine leaves the `183 non-repacked tensors` right where they are inside that memory map.
@@ -183,6 +183,7 @@ That gives a very narrow window for where the process died: at or immediately af
 
 ## This Weeks's Build Commands 
 ❌ ❌
+
 **No mmap**
 
 ```
