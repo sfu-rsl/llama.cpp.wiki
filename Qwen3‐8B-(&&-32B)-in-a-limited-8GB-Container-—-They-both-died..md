@@ -181,7 +181,8 @@ That gives a very narrow window for where the process died: at or immediately af
 
 ---
 
-## This Weeks's Build Commands ❌ ❌
+## This Weeks's Build Commands 
+❌ ❌
 **No mmap**
 
 ```
@@ -199,7 +200,8 @@ In previous meetings, I added code directly into the source code for KV cache to
 
 I wonder if the patch is active???
 
-## New Build Commands ✅ ✅
+## New Build Commands 
+✅ ✅
 
 **With mmap**
 
