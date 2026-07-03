@@ -184,11 +184,15 @@ That gives a very narrow window for where the process died: at or immediately af
 ## This Weeks's Build Commands ❌ ❌
 **No mmap**
 
-`./build/bin/llama-cli --model models/qwen3-32B --prompt "Hello" --n-predict 1 --no-mmap   -ngl 0   -v   2>&1 | tee /experiment/llama.cpp/run_nommap.log`
+```
+./build/bin/llama-cli --model models/qwen3-32B --prompt "Hello" --n-predict 1 --no-mmap   -ngl 0   -v   2>&1 | tee /experiment/llama.cpp/run_nommap.log
+```
 
 **With mmap**
 
-`./build/bin/llama-cli --model models/qwen3-32B --prompt "Hello" --n-predict 1 --mmap   -ngl 0   -v   2>&1 | tee /experiment/llama.cpp/run_mmap.log`
+```
+./build/bin/llama-cli --model models/qwen3-32B --prompt "Hello" --n-predict 1 --mmap   -ngl 0   -v   2>&1 | tee /experiment/llama.cpp/run_mmap.log
+```
 
 ## Update
 In previous meetings, I added code directly into the source code for KV cache to use mmap as llama.cpp does for loading weights and that successfully ran qwen3 at 32B model.  It remains a mystery to me why even with the explicit mmap kv-cache patch added to the source code, llama.cpp still tries to get 5760 MiB at once. 
@@ -199,7 +203,9 @@ I wonder if the patch is active???
 
 **With mmap**
 
-`./build/bin/llama-cli --model models/qwen3-32B --prompt "Why is water clear but the sea black?" --n-predict 4096 --mmap --no-repack -ctk q8_0 -ctv q8_0 -ngl 0 -c 512 -v 2>&1 | tee /experiment/llama.cpp/run_mmap.log`
+```
+./build/bin/llama-cli --model models/qwen3-32B --prompt "Why is water clear but the sea black?" --n-predict 4096 --mmap --no-repack -ctk q8_0 -ctv q8_0 -ngl 0 -c 512 -v 2>&1 | tee /experiment/llama.cpp/run_mmap.log
+```
 
 **Flags Added**
 
